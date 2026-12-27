@@ -1,0 +1,76 @@
+configuration:
+  battery_capacity_wh:
+    name: "Batterikapacitet (Wh)"
+    description: "Användbar energi i ett fullt batteri."
+  charge_efficiency:
+    name: "Verkningsgrad vid laddning"
+    description: "0,95 betyder att 5 % går förlorat vid laddning."
+  discharge_efficiency:
+    name: "Verkningsgrad vid urladdning"
+    description: "0,95 betyder att 5 % går förlorat vid urladdning."
+  max_discharge_w:
+    name: "Högsta urladdningseffekt (W)"
+    description: "Före förluster. 13684 W ger huset 13000 W vid verkningsgraden 0,95."
+  soc_max:
+    name: "Högsta batterinivå"
+    description: "Från 0 till 1, där 1 är fullt."
+  wear_cost_per_kwh:
+    name: "Batterislitage (kr per kWh)"
+    description: "Kostnad för varje urladdad kWh."
+  max_import_w:
+    name: "Högsta import (W)"
+    description: "Det mesta huset får ta från elnätet."
+  max_export_w:
+    name: "Högsta export (W)"
+    description: "Det mesta huset får skicka till elnätet."
+  inverter_max_w:
+    name: "Växelriktarens gräns (W)"
+    description: "Högsta effekt genom växelriktaren, åt båda hållen."
+  reserve_shortfall_cost:
+    name: "Kostnad under reserven"
+    description: "Kronor per saknad kWh och timme när planen börjar under lägsta nivån. Högre fyller på tidigare."
+  power_change_cost:
+    name: "Kostnad för att ändra effekt"
+    description: "Kronor per kW ändring mellan två kvartar. Högre ger ett lugnare batteri, 0 stänger av."
+  mip_gap:
+    name: "Lösarens marginal (relativ)"
+    description: "Hur långt från den bästa planen lösaren får stanna, som andel av kostnaden."
+  mip_gap_abs_sek:
+    name: "Lösarens marginal (kr)"
+    description: "Hur långt från den bästa planen lösaren får stanna."
+  solver_timeout_s:
+    name: "Lösarens tidsgräns (s)"
+    description: "Efter detta används den bästa planen hittills, med statusen feasible."
+  timezone:
+    name: "Tidszon"
+    description: "För tiderna i planen och loggen, till exempel Europe/Stockholm."
+  mqtt_host:
+    name: "MQTT-värd"
+    description: "Lämna tomt för att använda Mosquitto-appen. Används bara när Home Assistant inte har någon egen broker."
+  mqtt_port:
+    name: "MQTT-port"
+    description: "Används bara tillsammans med MQTT-värden."
+  mqtt_username:
+    name: "MQTT-användarnamn"
+    description: "Används bara tillsammans med MQTT-värden."
+  mqtt_password:
+    name: "MQTT-lösenord"
+    description: "Används bara tillsammans med MQTT-värden."
+  mqtt_discovery_prefix:
+    name: "Prefix för MQTT-upptäckt"
+    description: "Måste vara samma som i Home Assistants MQTT-integration."
+  name_battery_power:
+    name: "Namn: batterieffekt"
+    description: "Visningsnamn för sensor.wattplan_battery_power."
+  name_grid_power:
+    name: "Namn: näteffekt"
+    description: "Visningsnamn för sensor.wattplan_grid_power."
+  name_soc:
+    name: "Namn: batterinivå"
+    description: "Visningsnamn för sensor.wattplan_soc."
+  name_cost:
+    name: "Namn: kostnad"
+    description: "Visningsnamn för sensor.wattplan_cost."
+  name_status:
+    name: "Namn: status"
+    description: "Visningsnamn för sensor.wattplan_status."

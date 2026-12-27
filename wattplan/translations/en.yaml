@@ -1,0 +1,76 @@
+configuration:
+  battery_capacity_wh:
+    name: "Battery capacity (Wh)"
+    description: "Usable energy in a full battery."
+  charge_efficiency:
+    name: "Charge efficiency"
+    description: "0.95 means that 5 % is lost when charging."
+  discharge_efficiency:
+    name: "Discharge efficiency"
+    description: "0.95 means that 5 % is lost when discharging."
+  max_discharge_w:
+    name: "Highest discharge power (W)"
+    description: "Before losses. 13684 W gives 13000 W to the house at 0.95 efficiency."
+  soc_max:
+    name: "Highest battery level"
+    description: "From 0 to 1, where 1 is full."
+  wear_cost_per_kwh:
+    name: "Battery wear (SEK per kWh)"
+    description: "Cost for each discharged kWh."
+  max_import_w:
+    name: "Highest import (W)"
+    description: "The most the house may take from the grid."
+  max_export_w:
+    name: "Highest export (W)"
+    description: "The most the house may send to the grid."
+  inverter_max_w:
+    name: "Inverter limit (W)"
+    description: "Highest power through the inverter, in both directions."
+  reserve_shortfall_cost:
+    name: "Cost below the reserve"
+    description: "SEK per missing kWh per hour when the plan starts below the lowest level. Higher refills sooner."
+  power_change_cost:
+    name: "Cost of changing power"
+    description: "SEK per kW of change between two quarter-hours. Higher gives a steadier battery, 0 turns it off."
+  mip_gap:
+    name: "Solver gap (relative)"
+    description: "How far from the best plan the solver may stop, as a share of the cost."
+  mip_gap_abs_sek:
+    name: "Solver gap (SEK)"
+    description: "How far from the best plan the solver may stop."
+  solver_timeout_s:
+    name: "Solver time limit (s)"
+    description: "After this, the best plan so far is used and marked as feasible."
+  timezone:
+    name: "Time zone"
+    description: "For the times in the plan and the log, like Europe/Stockholm."
+  mqtt_host:
+    name: "MQTT host"
+    description: "Leave empty to use the Mosquitto app. Only used when Home Assistant has no broker of its own."
+  mqtt_port:
+    name: "MQTT port"
+    description: "Only used together with the MQTT host."
+  mqtt_username:
+    name: "MQTT user name"
+    description: "Only used together with the MQTT host."
+  mqtt_password:
+    name: "MQTT password"
+    description: "Only used together with the MQTT host."
+  mqtt_discovery_prefix:
+    name: "MQTT discovery prefix"
+    description: "Must be the same as in Home Assistant's MQTT integration."
+  name_battery_power:
+    name: "Name: battery power"
+    description: "Display name of sensor.wattplan_battery_power."
+  name_grid_power:
+    name: "Name: grid power"
+    description: "Display name of sensor.wattplan_grid_power."
+  name_soc:
+    name: "Name: battery level"
+    description: "Display name of sensor.wattplan_soc."
+  name_cost:
+    name: "Name: cost"
+    description: "Display name of sensor.wattplan_cost."
+  name_status:
+    name: "Name: status"
+    description: "Display name of sensor.wattplan_status."

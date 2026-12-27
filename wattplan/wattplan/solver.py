@@ -1,0 +1,242 @@
+"""Find the cheapest battery schedule with HiGHS. No I/O: `plan(request, settings) -> result`.
+
+Inside the model, power is in kW and energy in kWh, which keeps the numbers well scaled.
+"""
+
+import time
+from dataclasses import dataclass
+
+import highspy
+
+from wattplan.evaluate import baseline_cost, price_schedule, savings
+from wattplan.models import SLOT_HOURS, PlanRequest, PlanResult, Settings
+
+NOISE_KW = 1e-5  # powers below this are solver rounding
+EXACT_MISS_KWH = 1e-6  # gap when looking for the closest possible final level
+MISS_SLACK_KWH = 1e-5  # room left when the closest possible final level is locked in
+REPORTED_SOC = 1e-5  # shortfalls below this are rounding
+
+
+@dataclass(frozen=True)
+class _Solution:
+    battery_kw: list[float]
+    final_miss_kwh: float
+    optimal: bool
+
+
+class _TimeoutError(Exception):
+    """Time ran out before any valid plan was found."""
+
+
+class _Model:
+    """The house and the battery. `solve` returns None when no plan satisfies the limits."""
+
+    def __init__(self, req: PlanRequest, cfg: Settings, *, soft_reserve: bool) -> None:
+        self.cfg = cfg
+        self.h = h = highspy.Highs()
+        h.setOptionValue("output_flag", False)
+        slots = range(req.prediction_horizon)
+        capacity = cfg.battery_capacity_wh / 1000
+        charge_max = req.battery_charge_power_max / 1000
+        max_import, max_export = cfg.max_import_w / 1000, cfg.max_export_w / 1000
+        inverter = cfg.inverter_max_w / 1000
+        level_max = cfg.soc_max * capacity
+        # A battery that starts above soc_max may stay there, but not charge.
+        level_top = max(level_max, req.soc_init * capacity)
+
+        self.charge, self.discharge = [], []
+        real_cost, penalty = [], []
+        previous = req.soc_init * capacity
+        for t in slots:
+            load, pv = req.load_power_forecast[t] / 1000, req.pv_power_forecast[t] / 1000
+            reserve = req.reserve[t] * capacity
+            available = req.battery_discharge_availability[t]
+            discharge_max = cfg.max_discharge_house_w / 1000 * available
+            import_max = min(max_import, max(load - pv + charge_max, 0))
+            export_max = min(max_export, max(pv - load + discharge_max, 0))
+
+            charge = h.addVariable(0, charge_max)
+            discharge = h.addVariable(0, discharge_max)
+            imported = h.addVariable(0, import_max)
+            exported = h.addVariable(0, export_max)
+            level = h.addVariable(0, level_top)
+            may_charge = h.addBinary()
+
+            h.addConstr(charge <= charge_max * may_charge)
+            h.addConstr(discharge <= discharge_max * (1 - may_charge))
+            # Importing and exporting at once can only pay when selling beats buying. Otherwise
+            # the yes/no choice changes nothing (the plan uses the net value) but costs time.
+            if req.prod_price_forecast[t] > req.load_cost_forecast[t]:
+                may_import = h.addBinary()
+                h.addConstr(imported <= import_max * may_import)
+                h.addConstr(exported <= export_max * (1 - may_import))
+            h.addConstr(imported - exported - charge + discharge == load - pv)
+            h.addConstr(
+                level
+                == previous
+                + SLOT_HOURS * cfg.charge_efficiency * charge
+                - SLOT_HOURS / cfg.discharge_efficiency * discharge
+            )
+            h.addConstr(discharge - charge <= inverter - pv)
+            h.addConstr(discharge - charge >= -inverter - pv)
+            # Discharging must never end below the reserve, nor charging above soc_max.
+            h.addConstr(level >= reserve * (1 - may_charge))
+            h.addConstr(level <= level_top - (level_top - level_max) * may_charge)
+            if soft_reserve:
+                missing = h.addVariable(0, reserve)
+                h.addConstr(level + missing >= reserve)
+                penalty.append(cfg.reserve_shortfall_cost * SLOT_HOURS * missing)
+            else:
+                h.addConstr(level >= reserve)
+
+            real_cost.append(SLOT_HOURS * req.load_cost_forecast[t] * imported)
+            real_cost.append(-SLOT_HOURS * req.prod_price_forecast[t] * exported)
+            real_cost.append(SLOT_HOURS * cfg.wear_cost_per_kwh * discharge)
+            self.charge.append(charge)
+            self.discharge.append(discharge)
+            previous = level
+
+        # The reserve wins over a lower soc_final: anything between the two is acceptable.
+        target = req.soc_final * capacity
+        self.below = h.addVariable(0, 0)
+        self.above = h.addVariable(0, 0)
+        h.addConstr(previous + self.below >= target)
+        h.addConstr(previous - self.above <= max(target, req.reserve[-1] * capacity))
+
+        if cfg.power_change_cost > 0:
+            penalty += self._power_changes(req.battery_power_now)
+        self.has_penalty = bool(penalty)
+        self.objective = h.qsum(real_cost + penalty)
+
+    def _power_changes(self, power_now_w: float | None) -> list:
+        """The cost of changing battery power. Without a power now, the first step is free."""
+        terms = []
+        before = None if power_now_w is None else power_now_w / 1000
+        for charge, discharge in zip(self.charge, self.discharge, strict=True):
+            power = discharge - charge
+            if before is not None:
+                change = self.h.addVariable(0, highspy.kHighsInf)
+                self.h.addConstr(change >= power - before)
+                self.h.addConstr(change >= before - power)
+                terms.append(self.cfg.power_change_cost * change)
+            before = power
+        return terms
+
+    def solve(self, deadline: float) -> _Solution | None:
+        """Cheapest plan that ends at soc_final, or as close to it as possible."""
+        solution = self._cheapest(deadline)
+        if solution is not None:
+            return solution
+        # Out of reach. Find the smallest miss, lock it in, then find the cheapest plan.
+        for miss in (self.below, self.above):
+            self.h.changeColBounds(miss.index, 0, highspy.kHighsInf)
+        closest = self._minimise(self.below + self.above, deadline, 0, EXACT_MISS_KWH)
+        if closest is None or not closest.optimal:
+            return closest
+        self.h.addConstr(self.below + self.above <= closest.final_miss_kwh + MISS_SLACK_KWH)
+        try:
+            return self._cheapest(deadline) or closest
+        except _TimeoutError:
+            return _Solution(closest.battery_kw, closest.final_miss_kwh, optimal=False)
+
+    def _cheapest(self, deadline: float) -> _Solution | None:
+        """Penalties inflate the total, so with them only the absolute gap is used."""
+        relative_gap = 0 if self.has_penalty else self.cfg.mip_gap
+        return self._minimise(self.objective, deadline, relative_gap, self.cfg.mip_gap_abs_sek)
+
+    def _minimise(
+        self, objective, deadline: float, relative_gap: float, absolute_gap: float
+    ) -> _Solution | None:
+        h = self.h
+        remaining = deadline - time.perf_counter()
+        if remaining <= 0:
+            raise _TimeoutError
+        h.setOptionValue("time_limit", remaining)
+        h.setOptionValue("mip_rel_gap", float(relative_gap))
+        h.setOptionValue("mip_abs_gap", absolute_gap)
+        h.minimize(objective)
+
+        status, info = h.getModelStatus(), h.getInfo()
+        done = status == highspy.HighsModelStatus.kOptimal
+        if status in (
+            highspy.HighsModelStatus.kInfeasible,
+            highspy.HighsModelStatus.kUnboundedOrInfeasible,  # every variable is bounded
+        ):
+            return None
+        feasible = info.primal_solution_status == highspy.SolutionStatus.kSolutionStatusFeasible
+        if not feasible:
+            if status == highspy.HighsModelStatus.kTimeLimit:
+                raise _TimeoutError
+            raise RuntimeError(f"HiGHS stopped with {h.modelStatusToString(status)}")
+        values = h.getSolution().col_value
+        battery = [
+            values[d.index] - values[c.index]
+            for c, d in zip(self.charge, self.discharge, strict=True)
+        ]
+        battery = [0.0 if abs(power) < NOISE_KW else power for power in battery]
+        return _Solution(battery, values[self.below.index] + values[self.above.index], done)
+
+
+def _explain_infeasible(req: PlanRequest, cfg: Settings) -> str:
+    """Name a limit that no battery schedule could respect, if a single one can be found."""
+    if any(reserve > cfg.soc_max for reserve in req.reserve):
+        return "The reserve is higher than soc_max"
+    for t in range(req.prediction_horizon):
+        load, pv = req.load_power_forecast[t], req.pv_power_forecast[t]
+        discharge = cfg.max_discharge_house_w * req.battery_discharge_availability[t]
+        charge = req.battery_charge_power_max
+        where = f"in quarter-hour {t + 1} of {req.prediction_horizon}"
+        if load - pv - discharge > cfg.max_import_w:
+            return f"The load needs more than max_import_w {where}"
+        if pv - load - charge > cfg.max_export_w:
+            return f"The solar surplus is more than max_export_w {where}"
+        if pv - charge > cfg.inverter_max_w:
+            return f"The solar production is more than inverter_max_w {where}"
+    return "The battery cannot keep the house within the import, export and inverter limits"
+
+
+def plan(request: PlanRequest, settings: Settings) -> PlanResult:
+    """The cheapest schedule for the battery. Never raises for a problem without a solution."""
+    began = time.perf_counter()
+    deadline = began + settings.solver_timeout_s
+
+    def failed(message: str) -> PlanResult:
+        solve_ms = (time.perf_counter() - began) * 1000
+        return PlanResult(status="error", message=message, solve_ms=solve_ms)
+
+    # The reserve is a hard limit unless the plan starts below it, or cannot meet a rising one.
+    starts_below = request.soc_init < request.reserve[0]
+    solution = None
+    try:
+        for soft_reserve in (True,) if starts_below else (False, True):
+            solution = _Model(request, settings, soft_reserve=soft_reserve).solve(deadline)
+            if solution is not None:
+                break
+    except _TimeoutError:
+        return failed(f"No plan found within {settings.solver_timeout_s:g} s")
+    except RuntimeError as err:
+        return failed(str(err))
+    if solution is None:
+        return failed(_explain_infeasible(request, settings))
+
+    slots = price_schedule(request, [kw * 1000 for kw in solution.battery_kw], settings)
+    reserve_shortfall = max(r - s.soc for r, s in zip(request.reserve, slots, strict=True))
+    final_shortfall = abs(slots[-1].soc - request.soc_final)
+    messages = []
+    if not solution.optimal:
+        messages.append("Stopped at the time limit, the plan may not be the cheapest")
+    if reserve_shortfall > REPORTED_SOC:
+        messages.append(f"Up to {reserve_shortfall:.1%} below the reserve")
+    if final_shortfall > REPORTED_SOC:
+        messages.append(f"Ends {final_shortfall:.1%} from soc_final")
+    return PlanResult(
+        status="optimal" if solution.optimal else "feasible",
+        message=". ".join(messages),
+        total_cost=sum(slot.cost for slot in slots),
+        baseline_cost=baseline_cost(request, settings),
+        savings=savings(request, slots, settings),
+        solve_ms=(time.perf_counter() - began) * 1000,
+        reserve_shortfall=reserve_shortfall if reserve_shortfall > REPORTED_SOC else 0,
+        soc_final_shortfall=final_shortfall if final_shortfall > REPORTED_SOC else 0,
+        schedule=slots,
+    )

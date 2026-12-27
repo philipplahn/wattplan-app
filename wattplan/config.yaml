@@ -1,0 +1,62 @@
+name: WattPlan
+version: "0.2.0"
+slug: wattplan
+description: Plans the cheapest charging and discharging of a home battery. Never controls it.
+arch:
+  - amd64
+startup: services
+# A running calculation may take up to solver_timeout_s before the app can stop.
+timeout: 30
+watchdog: http://[HOST]:8099/health
+services:
+  - mqtt:want
+options:
+  battery_capacity_wh: 22560
+  charge_efficiency: 0.95
+  discharge_efficiency: 0.95
+  max_discharge_w: 13684
+  soc_max: 1.0
+  wear_cost_per_kwh: 0.20
+  max_import_w: 13000
+  max_export_w: 13000
+  inverter_max_w: 13000
+  reserve_shortfall_cost: 0.10
+  power_change_cost: 0.002
+  mip_gap: 0.0001
+  mip_gap_abs_sek: 0.001
+  solver_timeout_s: 20
+  timezone: Europe/Stockholm
+  mqtt_port: 1883
+  mqtt_discovery_prefix: homeassistant
+  name_battery_power: Battery power
+  name_grid_power: Grid power
+  name_soc: Battery level
+  name_cost: Cost
+  name_status: Status
+# WattPlan checks the same limits again at startup. It also refuses 0 where that makes no sense.
+schema:
+  battery_capacity_wh: float(0,)
+  charge_efficiency: float(0,1)
+  discharge_efficiency: float(0,1)
+  max_discharge_w: float(0,1000000)
+  soc_max: float(0,1)
+  wear_cost_per_kwh: float(0,)
+  max_import_w: float(0,1000000)
+  max_export_w: float(0,1000000)
+  inverter_max_w: float(0,1000000)
+  reserve_shortfall_cost: float(0,)
+  power_change_cost: float(0,)
+  mip_gap: float(0,1)
+  mip_gap_abs_sek: float(0,)
+  solver_timeout_s: float(0,)
+  timezone: str
+  mqtt_host: str?
+  mqtt_port: port
+  mqtt_username: str?
+  mqtt_password: password?
+  mqtt_discovery_prefix: str
+  name_battery_power: str(1,)
+  name_grid_power: str(1,)
+  name_soc: str(1,)
+  name_cost: str(1,)
+  name_status: str(1,)
