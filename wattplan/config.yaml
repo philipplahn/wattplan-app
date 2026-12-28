@@ -1,5 +1,5 @@
 name: WattPlan
-version: "0.3.0"
+version: "0.4.0"
 slug: wattplan
 description: Plans the cheapest charging and discharging of a home battery. Never controls it.
 arch:
@@ -23,6 +23,9 @@ options:
   reserve_shortfall_cost: 0.10
   power_change_cost: 0
   min_battery_power_w: 500
+  ev_max_power_w: 11000
+  ev_min_power_w: 4140
+  ev_keep_charging_margin: 0.05
   mip_gap: 0.0001
   mip_gap_abs_sek: 0.001
   solver_timeout_s: 20
@@ -33,6 +36,7 @@ options:
   name_grid_power: Grid power
   name_soc: Battery level
   name_cost: Cost
+  name_ev_power: Car power
   name_status: Status
 # WattPlan checks the same limits again at startup. It also refuses 0 where that makes no sense.
 schema:
@@ -48,6 +52,9 @@ schema:
   reserve_shortfall_cost: float(0,)
   power_change_cost: float(0,)
   min_battery_power_w: float(0,1000000)
+  ev_max_power_w: float(0,1000000)
+  ev_min_power_w: float(0,1000000)
+  ev_keep_charging_margin: float(0,)
   mip_gap: float(0,1)
   mip_gap_abs_sek: float(0,)
   solver_timeout_s: float(0,)
@@ -61,4 +68,5 @@ schema:
   name_grid_power: str(1,)
   name_soc: str(1,)
   name_cost: str(1,)
+  name_ev_power: str(1,)
   name_status: str(1,)

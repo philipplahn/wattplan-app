@@ -35,6 +35,15 @@ configuration:
   min_battery_power_w:
     name: "Lägsta batterieffekt (W)"
     description: "Batteriet vilar eller går med minst den här effekten. Sänks av sig själv vid litet solöverskott, liten förbrukning eller låg effektgräns. 0 stänger av."
+  ev_max_power_w:
+    name: "Högsta laddeffekt för bilen (W)"
+    description: "Det mesta bilen laddar med. 11000 är 16 A på tre faser."
+  ev_min_power_w:
+    name: "Lägsta laddeffekt för bilen (W)"
+    description: "Bilen kan inte ladda med mindre. 4140 är 6 A på tre faser. Får inte vara högre än högsta laddeffekten."
+  ev_keep_charging_margin:
+    name: "Marginal för att fortsätta ladda bilen"
+    description: "Kronor per kWh. En bil som redan laddar fortsätter om det kostar högst så här mycket mer nu än senare. 0 stänger av."
   mip_gap:
     name: "Lösarens marginal (relativ)"
     description: "Hur långt från den bästa planen lösaren får stanna, som andel av kostnaden."
@@ -74,6 +83,9 @@ configuration:
   name_cost:
     name: "Namn: kostnad"
     description: "Visningsnamn för sensor.wattplan_cost."
+  name_ev_power:
+    name: "Namn: bilens effekt"
+    description: "Visningsnamn för sensor.wattplan_ev_power."
   name_status:
     name: "Namn: status"
     description: "Visningsnamn för sensor.wattplan_status."

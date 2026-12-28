@@ -41,6 +41,7 @@ def discovery(settings: SensorSettings, version: str) -> Message:
             "unit_of_measurement": "SEK",
             "suggested_display_precision": 2,
         },
+        "ev_power": power | {"icon": "mdi:ev-station"},
         "status": {"device_class": "enum", "options": STATUSES, "icon": "mdi:calendar-clock"},
     }
     components = {}
@@ -151,6 +152,21 @@ class SensorBoard:
                 "savings": round(plan.savings, 2),
             }
             add("cost", round(plan.total_cost, 2), costs)
+
+        # Unavailable means that WattPlan does not know, and must never look like 0: do not charge.
+        if not visible or plan.ev_mode is None:
+            add("ev_power", None, None)
+        else:
+            rows = [{"start": s.start.isoformat(), "value": round(s.ev_w)} for s in plan.schedule]
+            car = {
+                "mode": plan.ev_mode,
+                "energy_wh": round(plan.ev_energy_wh),
+                "shortfall_wh": round(plan.ev_shortfall_wh),
+                "waiting_wh": round(plan.ev_waiting_wh),
+                "skipped_wh": round(plan.ev_skipped_wh),
+                "cost": round(plan.ev_cost, 2),
+            }
+            add("ev_power", rows[index]["value"], car | {"plan": rows})
 
         details = {
             "calculated_at": plan

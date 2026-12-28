@@ -9,10 +9,13 @@ from datetime import UTC, datetime, timedelta
 from math import isfinite
 from zoneinfo import ZoneInfo
 
+from wattplan.ev import EvSchedule, HouseWithCar, add_car, ev_schedule
 from wattplan.models import (
     SLOT_HOURS,
     SLOT_MINUTES,
     Evaluation,
+    EvComparison,
+    EvSession,
     PlanRequest,
     Settings,
     Slot,
@@ -46,6 +49,56 @@ def price_schedule(
         cost = (grid * price + discharge * settings.wear_cost_per_kwh) * SLOT_HOURS / 1000
         slots.append(Slot(start=start, battery_w=power, grid_w=grid, soc=soc, cost=cost))
     return slots
+
+
+def car_cost(house: HouseWithCar, ev_w: Sequence[float]) -> float:
+    """What the car's energy costs. Solar surplus would otherwise be sold, so it costs that."""
+    cost = 0.0
+    for t, power in enumerate(ev_w):
+        surplus = house.pv_power_forecast[t] - house.load_power_forecast[t]
+        sun = min(max(surplus, 0), power)
+        value = sun * house.prod_price_forecast[t] + (power - sun) * house.load_cost_forecast[t]
+        cost += value * SLOT_HOURS / 1000
+    return cost
+
+
+def compare_session(session: EvSession, settings: Settings) -> EvComparison:
+    """A finished session against the same energy in planned mode."""
+    energy = sum(session.ev_energy_wh)
+    actual = car_cost(session, [wh / SLOT_HOURS for wh in session.ev_energy_wh])
+    car = ev_schedule(session, settings)
+    planned = car_cost(session, car.ev_w)
+    if car.shortfall_wh:  # so that both costs cover the same energy
+        planned += car.shortfall_wh * actual / energy
+    return EvComparison(
+        energy_wh=energy,
+        actual_cost=actual,
+        planned_cost=planned,
+        difference=actual - planned,
+        shortfall_wh=car.shortfall_wh,
+    )
+
+
+def ev_figures(house: PlanRequest, car: EvSchedule | None) -> dict:
+    """What the result says about the car. `house` is the request without the car in the load."""
+    if car is None:
+        return {}
+    return {
+        "ev_mode": house.ev.mode,
+        "ev_energy_wh": sum(car.ev_w) * SLOT_HOURS,
+        "ev_cost": car_cost(house, car.ev_w),
+        "ev_shortfall_wh": car.shortfall_wh,
+        "ev_waiting_wh": car.waiting_wh,
+        "ev_skipped_wh": car.skipped_wh,
+    }
+
+
+def show_car(slots: list[Slot], car: EvSchedule | None) -> list[Slot]:
+    if car is None:
+        return slots
+    return [
+        slot.model_copy(update={"ev_w": power}) for slot, power in zip(slots, car.ev_w, strict=True)
+    ]
 
 
 def baseline_cost(request: PlanRequest, settings: Settings) -> float:
@@ -104,11 +157,14 @@ def evaluate(request: PlanRequest, battery_w: Sequence[float], settings: Setting
         )
     if not all(isfinite(power) for power in battery_w):
         raise ValueError("battery_w must only contain finite numbers")
+    house = request
+    request, car = add_car(house, settings)
     slots = price_schedule(request, battery_w, settings)
     return Evaluation(
         total_cost=sum(slot.cost for slot in slots),
         baseline_cost=baseline_cost(request, settings),
         savings=savings(request, slots, settings),
-        schedule=slots,
+        **ev_figures(house, car),
+        schedule=show_car(slots, car),
         violations=find_violations(request, slots, settings),
     )

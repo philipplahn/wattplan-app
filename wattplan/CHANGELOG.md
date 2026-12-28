@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.4.0
+
+- The car can be part of the plan. Send the new object `ev` to `/plan` and `/evaluate`, in one of two modes: `external`, when something else decides when the car charges, or `planned`, when WattPlan works it out. Without `ev`, plans and costs are the same as before. See the Documentation tab.
+- New sensor `sensor.wattplan_ev_power`, with the option `name_ev_power`.
+- New `/ev/compare`, which shows what a finished charging session cost and what `planned` mode would have made of it.
+- New options `ev_max_power_w`, `ev_min_power_w` and `ev_keep_charging_margin`.
+- Fixed: in rare cases the sensors moved to the next quarter-hour up to 10 seconds late.
+
 ## 0.3.0
 
 - `soc_final` is now a minimum. The plan may end above it, up to `soc_max`, when that is cheaper. `soc_final_shortfall` only counts a plan that ends below it.

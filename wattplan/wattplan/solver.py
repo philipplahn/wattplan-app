@@ -9,7 +9,8 @@ from itertools import product
 
 import highspy
 
-from wattplan.evaluate import baseline_cost, price_schedule, savings
+from wattplan.ev import add_car
+from wattplan.evaluate import baseline_cost, ev_figures, price_schedule, savings, show_car
 from wattplan.models import SLOT_HOURS, PlanRequest, PlanResult, Settings
 
 NOISE_KW = 1e-5  # powers below this are solver rounding
@@ -226,6 +227,10 @@ def plan(request: PlanRequest, settings: Settings) -> PlanResult:
         solve_ms = (time.perf_counter() - began) * 1000
         return PlanResult(status="error", message=message, solve_ms=solve_ms)
 
+    # From here on the car is part of the load.
+    house = request
+    request, car = add_car(house, settings)
+
     # The reserve is a hard limit unless the plan starts below it, or cannot meet a rising one.
     reserve_modes = (True,) if request.soc_init < request.reserve[0] else (False, True)
     # Without any plan, for example because a full battery only has room for a little of the sun
@@ -257,6 +262,11 @@ def plan(request: PlanRequest, settings: Settings) -> PlanResult:
         messages.append(f"Up to {reserve_shortfall:.1%} below the reserve")
     if final_shortfall > REPORTED_SOC:
         messages.append(f"Ends {final_shortfall:.1%} below soc_final")
+    if car is not None and car.shortfall_wh:
+        messages.append(f"The car is {car.shortfall_wh / 1000:.1f} kWh short at ready_by")
+    if car is not None and car.waiting_wh:
+        waiting = car.waiting_wh / 1000
+        messages.append(f"{waiting:.1f} kWh for the car waits for prices not published yet")
     return PlanResult(
         status="optimal" if solution.optimal else "feasible",
         message=". ".join(messages),
@@ -266,5 +276,6 @@ def plan(request: PlanRequest, settings: Settings) -> PlanResult:
         solve_ms=(time.perf_counter() - began) * 1000,
         reserve_shortfall=reserve_shortfall if reserve_shortfall > REPORTED_SOC else 0,
         soc_final_shortfall=final_shortfall if final_shortfall > REPORTED_SOC else 0,
-        schedule=slots,
+        **ev_figures(house, car),
+        schedule=show_car(slots, car),
     )

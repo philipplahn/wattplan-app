@@ -1,6 +1,6 @@
 """Request, settings and result types. All validation of input lives here."""
 
-from datetime import datetime
+from datetime import UTC, datetime, timedelta
 from typing import Annotated, Literal
 from zoneinfo import ZoneInfo
 
@@ -24,6 +24,58 @@ Price = Annotated[float, Field(ge=-1000, le=1000)]
 Efficiency = Annotated[float, Field(gt=0, le=1)]
 
 
+def on_a_quarter_hour(value: datetime) -> datetime:
+    if value.minute % SLOT_MINUTES or value.second or value.microsecond:
+        raise ValueError("start must be on a whole quarter-hour")
+    return value
+
+
+EvMode = Literal["external", "planned"]
+MAX_ENERGY_WH = 1_000_000
+EnergyWh = Annotated[float, Field(ge=0, le=MAX_ENERGY_WH)]
+
+
+class EvRequest(BaseModel):
+    """A connected car. `external`: something else decides when it charges. `planned`: WattPlan
+    works out when it should charge."""
+
+    model_config = ConfigDict(extra="ignore", allow_inf_nan=False, frozen=True)
+
+    mode: EvMode  # declared first: the validator below needs it
+    charging_now: bool
+    power_now_w: Watts = 0  # only used in external mode
+    # Only used in planned mode. All energies are measured at the charger.
+    energy_needed_wh: EnergyWh | None = Field(default=None, validate_default=True)  # by ready_by
+    energy_now_wh: EnergyWh = 0  # the part of it to charge at once, whatever it costs
+    energy_extra_wh: EnergyWh = 0  # on top of it, only at extra_price_limit or below
+    extra_price_limit: Price | None = Field(default=None, validate_default=True)
+    ready_by: AwareDatetime | None = Field(default=None, validate_default=True)
+    battery_may_supply: bool = False
+
+    @field_validator("energy_needed_wh", "ready_by")
+    @classmethod
+    def _needed_when_planned(cls, value: object, info: ValidationInfo) -> object:
+        if value is None and info.data.get("mode") == "planned":
+            raise ValueError(f"{info.field_name} is needed when mode is planned")
+        return value
+
+    @field_validator("energy_now_wh")
+    @classmethod
+    def _part_of_the_needed(cls, value: float, info: ValidationInfo) -> float:
+        needed = info.data.get("energy_needed_wh")  # missing if it was itself invalid
+        if info.data.get("mode") == "planned" and needed is not None and value > needed:
+            raise ValueError("energy_now_wh must not be above energy_needed_wh")
+        return value
+
+    @field_validator("extra_price_limit")
+    @classmethod
+    def _needed_for_extra(cls, value: float | None, info: ValidationInfo) -> float | None:
+        extra = info.data.get("energy_extra_wh", 0)
+        if value is None and info.data.get("mode") == "planned" and extra > 0:
+            raise ValueError("extra_price_limit is needed when energy_extra_wh is above 0")
+        return value
+
+
 class PlanRequest(BaseModel):
     """The payload already sent to EMHASS, plus a few optional extensions."""
 
@@ -44,13 +96,13 @@ class PlanRequest(BaseModel):
     soc_min_forecast: list[Fraction] | None = None
     # Same sign as battery_w. Makes the change into the first quarter-hour count too.
     battery_power_now: Annotated[float, Field(ge=-1_000_000, le=1_000_000)] | None = None
+    # With a car, the load and the discharge availability above must be without it.
+    ev: EvRequest | None = None
 
     @field_validator("start")
     @classmethod
     def _on_a_quarter_hour(cls, value: datetime) -> datetime:
-        if value.minute % SLOT_MINUTES or value.second or value.microsecond:
-            raise ValueError("start must be on a whole quarter-hour")
-        return value
+        return on_a_quarter_hour(value)
 
     @field_validator(
         "load_power_forecast",
@@ -69,12 +121,84 @@ class PlanRequest(BaseModel):
             )
         return value
 
+    @field_validator("ev")
+    @classmethod
+    def _ready_after_start(cls, value: EvRequest | None, info: ValidationInfo) -> EvRequest | None:
+        start = info.data.get("start")  # missing if it was itself invalid
+        if value is not None and value.mode == "planned" and start and value.ready_by <= start:
+            raise ValueError("ready_by must be later than start")
+        return value
+
     @property
     def reserve(self) -> list[float]:
         """Lowest allowed level at the end of each quarter-hour."""
         if self.soc_min_forecast is not None:
             return self.soc_min_forecast
         return [self.battery_minimum_state_of_charge] * self.prediction_horizon
+
+
+class EvSession(BaseModel):
+    """A finished charging session, from plug-in to unplug, with what really happened."""
+
+    model_config = ConfigDict(extra="ignore", allow_inf_nan=False, frozen=True)
+
+    start: AwareDatetime
+    ready_by: AwareDatetime | None = None  # default: when the car was unplugged
+    # Declared before the other lists: they must have the same length.
+    ev_energy_wh: Annotated[list[EnergyWh], Field(min_length=4, max_length=288)]
+    load_power_forecast: list[Watts]  # the house without the car
+    pv_power_forecast: list[Watts]
+    load_cost_forecast: list[Price]
+    prod_price_forecast: list[Price]
+
+    @field_validator("start")
+    @classmethod
+    def _on_a_quarter_hour(cls, value: datetime) -> datetime:
+        return on_a_quarter_hour(value)
+
+    @field_validator("ready_by")
+    @classmethod
+    def _ready_after_start(cls, value: datetime | None, info: ValidationInfo) -> datetime | None:
+        start = info.data.get("start")  # missing if it was itself invalid
+        if value is not None and start is not None and value <= start:
+            raise ValueError("ready_by must be later than start")
+        return value
+
+    @field_validator("ev_energy_wh")
+    @classmethod
+    def _reasonable_sum(cls, value: list[float]) -> list[float]:
+        if sum(value) > MAX_ENERGY_WH:
+            raise ValueError(f"the sum of ev_energy_wh must be at most {MAX_ENERGY_WH}")
+        return value
+
+    @field_validator(
+        "load_power_forecast", "pv_power_forecast", "load_cost_forecast", "prod_price_forecast"
+    )
+    @classmethod
+    def _same_length(cls, value: list, info: ValidationInfo) -> list:
+        energy = info.data.get("ev_energy_wh")  # missing if it was itself invalid
+        if energy is not None and len(value) != len(energy):
+            raise ValueError(
+                f"{info.field_name} has {len(value)} items, expected {len(energy)} (ev_energy_wh)"
+            )
+        return value
+
+    @property
+    def prediction_horizon(self) -> int:
+        return len(self.ev_energy_wh)
+
+    @property
+    def ev(self) -> EvRequest:
+        """The same energy in planned mode. The car was unplugged when the lists end."""
+        unplugged = self.start.astimezone(UTC) + self.prediction_horizon * timedelta(
+            minutes=SLOT_MINUTES
+        )
+        return EvRequest(
+            mode="planned",
+            charging_now=False,
+            energy_needed_wh=sum(self.ev_energy_wh),
+            ready_by=min(self.ready_by or unplugged, unplugged),
+        )
 
 
 class Settings(BaseModel):
@@ -104,6 +228,18 @@ class Settings(BaseModel):
     # The battery rests or runs at least at this power, because it cannot follow a very low one.
     # 0 = off. The solver lowers it for a small solar surplus, a small load or a low limit.
     min_battery_power_w: Watts = 500
+    ev_max_power_w: Watts = 11000  # 16 A, three phases
+    ev_min_power_w: Watts = Field(default=4140, validate_default=True)  # 6 A, three phases
+    # SEK per kWh. A car that already charges goes on if now costs at most this much more than
+    # the alternative. 0 = off. Never part of a cost.
+    ev_keep_charging_margin: Annotated[float, Field(ge=0)] = 0.05
+
+    @field_validator("ev_min_power_w")
+    @classmethod
+    def _at_most_the_highest(cls, value: float, info: ValidationInfo) -> float:
+        if value > info.data.get("ev_max_power_w", value):  # missing if it was itself invalid
+            raise ValueError("ev_min_power_w must not be above ev_max_power_w")
+        return value
 
     @field_validator("timezone")
     @classmethod
@@ -146,6 +282,7 @@ class SensorSettings(BaseModel):
     name_grid_power: Name = "Grid power"
     name_soc: Name = "Battery level"
     name_cost: Name = "Cost"
+    name_ev_power: Name = "Car power"
     name_status: Name = "Status"
 
 
@@ -157,6 +294,7 @@ class Slot(BaseModel):
     grid_w: float  # positive when importing
     soc: float  # level at the end of the quarter-hour
     cost: float
+    ev_w: float | None = None  # the car, part of grid_w and cost. None without `ev`
 
 
 class PlanResult(BaseModel):
@@ -168,6 +306,13 @@ class PlanResult(BaseModel):
     solve_ms: float = 0
     reserve_shortfall: float = 0  # largest gap below the reserve, 0-1
     soc_final_shortfall: float = 0  # how far below soc_final it ends, 0-1
+    # The car. All None without `ev` in the request.
+    ev_mode: EvMode | None = None
+    ev_energy_wh: float | None = None  # to the car in this plan
+    ev_cost: float | None = None  # what that energy costs
+    ev_shortfall_wh: float | None = None  # missing at ready_by
+    ev_waiting_wh: float | None = None  # waits for prices that are not published yet
+    ev_skipped_wh: float | None = None  # extra energy that was too expensive or did not fit
     schedule: list[Slot] = []
 
 
@@ -184,5 +329,22 @@ class Evaluation(BaseModel):
     total_cost: float
     baseline_cost: float
     savings: float
+    # The car. All None without `ev` in the request.
+    ev_mode: EvMode | None = None
+    ev_energy_wh: float | None = None  # to the car in this plan
+    ev_cost: float | None = None  # what that energy costs
+    ev_shortfall_wh: float | None = None  # missing at ready_by
+    ev_waiting_wh: float | None = None  # waits for prices that are not published yet
+    ev_skipped_wh: float | None = None  # extra energy that was too expensive or did not fit
     schedule: list[Slot]
     violations: list[Violation]
+
+
+class EvComparison(BaseModel):
+    """What a session cost, and what planned mode would have made of it."""
+
+    energy_wh: float
+    actual_cost: float
+    planned_cost: float  # for the same energy
+    difference: float  # positive: planning would have been cheaper
+    shortfall_wh: float  # would not have fitted before ready_by

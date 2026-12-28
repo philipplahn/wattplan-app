@@ -35,6 +35,15 @@ configuration:
   min_battery_power_w:
     name: "Lowest battery power (W)"
     description: "The battery rests or runs at least at this power. Lowered by itself for a small solar surplus, a small load or a low power limit. 0 turns it off."
+  ev_max_power_w:
+    name: "Highest car power (W)"
+    description: "The most the car charges with. 11000 is 16 A on three phases."
+  ev_min_power_w:
+    name: "Lowest car power (W)"
+    description: "The car cannot charge with less. 4140 is 6 A on three phases. Must not be above the highest car power."
+  ev_keep_charging_margin:
+    name: "Margin to keep the car charging"
+    description: "SEK per kWh. A car that already charges goes on if now costs at most this much more than later. 0 turns it off."
   mip_gap:
     name: "Solver gap (relative)"
     description: "How far from the best plan the solver may stop, as a share of the cost."
@@ -74,6 +83,9 @@ configuration:
   name_cost:
     name: "Name: cost"
     description: "Display name of sensor.wattplan_cost."
+  name_ev_power:
+    name: "Name: car power"
+    description: "Display name of sensor.wattplan_ev_power."
   name_status:
     name: "Name: status"
     description: "Display name of sensor.wattplan_status."

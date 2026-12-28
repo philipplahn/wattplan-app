@@ -1,4 +1,4 @@
-"""The HTTP service: `/plan`, `/evaluate` and `/health`. It answers, it never controls."""
+"""The HTTP service: plans, prices and health. It answers, it never controls."""
 
 import asyncio
 import logging
@@ -16,11 +16,13 @@ from fastapi.responses import JSONResponse
 from pydantic import AwareDatetime, BaseModel, Field, ValidationInfo, field_validator
 
 from wattplan import __version__
-from wattplan.evaluate import evaluate
+from wattplan.evaluate import compare_session, evaluate
 from wattplan.models import (
     SLOT_MINUTES,
     Broker,
     Evaluation,
+    EvComparison,
+    EvSession,
     PlanRequest,
     PlanResult,
     SensorSettings,
@@ -129,6 +131,10 @@ def create_app(
     @app.post("/evaluate")
     def price_schedule(body: EvaluateBody) -> Evaluation:
         return evaluate(body, body.battery_w, settings)
+
+    @app.post("/ev/compare")
+    def compare_ev(body: EvSession) -> EvComparison:
+        return compare_session(body, settings)
 
     @app.get("/health")
     async def health() -> Health:

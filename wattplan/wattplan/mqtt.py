@@ -134,9 +134,10 @@ class MqttPublisher:
             sleep_s = self._max_sleep_s
             try:
                 with self._lock:
+                    # Read before publishing: a change that happens meanwhile must not be missed.
+                    next_change = self._board.next_change(self._clock())
                     self._publish_changes()
-                    now = self._clock()
-                    until_change = (self._board.next_change(now) - now).total_seconds()
+                    until_change = (next_change - self._clock()).total_seconds()
                 sleep_s = max(0.001, min(until_change, sleep_s))
             except Exception:
                 log.exception("MQTT: could not update the sensors")
