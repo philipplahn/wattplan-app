@@ -4,7 +4,7 @@ Calculates the cheapest charge and discharge schedule for a home battery, quarte
 
 ## How to use it
 
-Send prices and forecasts to `http://<hostname>:8099/plan` from an automation in Home Assistant, with the same JSON as for EMHASS. If you have an electric car, see [The car](#the-car) below. Until something does, the status is `waiting`.
+Send prices and forecasts to `http://<hostname>:8099/plan` from an automation in Home Assistant. The README of the repository shows the fields. The field names are the same as in EMHASS, so an existing payload can be reused. If you have an electric car, see [The car](#the-car) below. Until something does, the status is `waiting`.
 
 The hostname is `ff109012-wattplan` when the repository was added as `https://github.com/philipplahn/wattplan-app`. With any other address, such as a copy of the repository, the first part is different. It is shown as **Hostname** on the **Info** page of WattPlan in Home Assistant. Only Home Assistant and other apps can reach this address.
 
@@ -125,6 +125,12 @@ WattPlan gets its login from the Mosquitto app by itself. Fill in the MQTT optio
 ## Options
 
 Each option is explained on the Configuration tab. Restart WattPlan after a change. If an option is not valid, WattPlan does not start, and the Log tab says which one it is.
+
+## Currency
+
+Any currency works, as long as every price uses the same one. Nothing is converted: the option `currency` only sets the unit of `sensor.wattplan_cost`.
+
+The defaults for `wear_cost_per_kwh`, `ev_keep_charging_margin` and `reserve_shortfall_cost` suit SEK. With EUR, set them to about a tenth, or the battery will hardly be used.
 
 ## Status
 

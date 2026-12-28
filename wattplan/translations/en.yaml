@@ -15,7 +15,7 @@ configuration:
     name: "Highest battery level"
     description: "From 0 to 1, where 1 is full."
   wear_cost_per_kwh:
-    name: "Battery wear (SEK per kWh)"
+    name: "Battery wear (in your currency per kWh)"
     description: "Cost for each discharged kWh."
   max_import_w:
     name: "Highest import (W)"
@@ -28,10 +28,10 @@ configuration:
     description: "Highest power through the inverter, in both directions."
   reserve_shortfall_cost:
     name: "Cost below the reserve"
-    description: "SEK per missing kWh per hour when the plan starts below the lowest level. Higher refills sooner."
+    description: "In your currency per missing kWh per hour when the plan starts below the lowest level. Higher refills sooner."
   power_change_cost:
     name: "Cost of changing power"
-    description: "SEK per kW of change between two quarter-hours. Higher gives fewer switches between running and resting. 0 turns it off."
+    description: "In your currency per kW of change between two quarter-hours. Higher gives fewer switches between running and resting. 0 turns it off."
   min_battery_power_w:
     name: "Lowest battery power (W)"
     description: "The battery rests or runs at least at this power. Lowered by itself for a small solar surplus, a small load or a low power limit. 0 turns it off."
@@ -43,12 +43,12 @@ configuration:
     description: "The car cannot charge with less. 4140 is 6 A on three phases. Must not be above the highest car power."
   ev_keep_charging_margin:
     name: "Margin to keep the car charging"
-    description: "SEK per kWh. A car that already charges goes on if now costs at most this much more than later. 0 turns it off."
+    description: "In your currency per kWh. A car that already charges goes on if now costs at most this much more than later. 0 turns it off."
   mip_gap:
     name: "Solver gap (relative)"
     description: "How far from the best plan the solver may stop, as a share of the cost."
-  mip_gap_abs_sek:
-    name: "Solver gap (SEK)"
+  mip_gap_abs:
+    name: "Solver gap (in your currency)"
     description: "How far from the best plan the solver may stop."
   solver_timeout_s:
     name: "Solver time limit (s)"
@@ -56,6 +56,9 @@ configuration:
   timezone:
     name: "Time zone"
     description: "For the times in the plan and the log, like Europe/Stockholm."
+  currency:
+    name: "Currency"
+    description: "Three capital letters, like EUR. The unit of the cost sensor. Nothing is converted."
   mqtt_host:
     name: "MQTT host"
     description: "Leave empty to use the Mosquitto app. Only used when Home Assistant has no broker of its own."

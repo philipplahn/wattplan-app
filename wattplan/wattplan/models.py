@@ -87,7 +87,7 @@ class EvRequest(BaseModel):
 
 
 class PlanRequest(BaseModel):
-    """The payload already sent to EMHASS, plus a few optional extensions."""
+    """Prices, forecasts and the state of the battery, plus a few optional extensions."""
 
     model_config = ConfigDict(extra="ignore", allow_inf_nan=False, frozen=True)
 
@@ -212,7 +212,7 @@ class EvSession(BaseModel):
 
 
 class Settings(BaseModel):
-    """Add-on options. The defaults match the current EMHASS configuration."""
+    """Add-on options."""
 
     model_config = ConfigDict(extra="forbid", allow_inf_nan=False, frozen=True)
 
@@ -227,21 +227,21 @@ class Settings(BaseModel):
     inverter_max_w: Watts = 13000
     mip_gap: Annotated[float, Field(ge=0, lt=1)] = 0.0001
     # Absolute gap. The only one used when a penalty is part of the objective.
-    mip_gap_abs_sek: Annotated[float, Field(ge=0)] = 0.001
-    # SEK per kWh missing up to the reserve, per hour. Never part of total_cost.
+    mip_gap_abs: Annotated[float, Field(ge=0)] = 0.001
+    # In your currency per kWh missing up to the reserve, per hour. Never part of total_cost.
     reserve_shortfall_cost: Annotated[float, Field(ge=0)] = 0.10
     solver_timeout_s: Annotated[float, Field(gt=0)] = 20
     timezone: str = "Europe/Stockholm"
-    # Optional tie-breaker for fewer switches between running and resting: SEK per kW of change in
-    # battery power between two quarter-hours. 0 = off. Never part of total_cost.
+    # Optional tie-breaker for fewer switches between running and resting: in your currency per kW
+    # of change in battery power between two quarter-hours. 0 = off. Never part of total_cost.
     power_change_cost: Annotated[float, Field(ge=0)] = 0
     # The battery rests or runs at least at this power, because it cannot follow a very low one.
     # 0 = off. The solver lowers it for a small solar surplus, a small load or a low limit.
     min_battery_power_w: Watts = 500
     ev_max_power_w: Watts = 11000  # 16 A, three phases
     ev_min_power_w: Watts = Field(default=4140, validate_default=True)  # 6 A, three phases
-    # SEK per kWh. A car that already charges goes on if now costs at most this much more than
-    # the alternative. 0 = off. Never part of a cost.
+    # In your currency per kWh. A car that already charges goes on if now costs at most this
+    # much more than the alternative. 0 = off. Never part of a cost.
     ev_keep_charging_margin: Annotated[float, Field(ge=0)] = 0.05
 
     @field_validator("ev_min_power_w")
@@ -287,6 +287,8 @@ class SensorSettings(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
     discovery_prefix: Annotated[str, Field(pattern=r"^[^#+]+$")] = "homeassistant"
+    # ISO 4217. Only the unit of the cost sensor: nothing is ever converted.
+    currency: Annotated[str, Field(pattern=r"^[A-Z]{3}$")] = "SEK"
     # Display names. The entity IDs stay the same whatever the names are.
     name_battery_power: Name = "Battery power"
     name_grid_power: Name = "Grid power"

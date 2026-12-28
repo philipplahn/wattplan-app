@@ -13,6 +13,10 @@ You need Home Assistant OS on an amd64 machine, and an MQTT broker such as the M
 3. On the **Configuration** tab, set the options for your battery (`battery_capacity_wh`, `max_discharge_w`, `wear_cost_per_kwh`) and your grid connection (`max_import_w`, `max_export_w`, `inverter_max_w`). The default values are only examples.
 4. Select **Start**.
 
+Any currency works, as long as every price uses the same one. Nothing is converted: the option `currency` only sets the unit of `sensor.wattplan_cost`.
+
+The defaults for `wear_cost_per_kwh`, `ev_keep_charging_margin` and `reserve_shortfall_cost` suit SEK. With EUR, set them to about a tenth, or the battery will hardly be used.
+
 ## Send data
 
 WattPlan makes a plan when something sends it data. Add this to `configuration.yaml` and restart Home Assistant:
@@ -45,7 +49,7 @@ Then call `rest_command.wattplan_plan` from an automation every 15 minutes, with
 ```
 
 - Every list has `prediction_horizon` values (8 to 144), one per quarter-hour. The first one is for the quarter-hour we are in now.
-- Powers are in W, prices in SEK per kWh and battery levels from 0 to 1.
+- Powers are in W, prices in your currency per kWh and battery levels from 0 to 1.
 - `load_cost_forecast` is what you pay with everything included, and `prod_price_forecast` is what you get for what you sell.
 - `soc_final` is the lowest battery level at the end of the plan.
 - `battery_discharge_availability` is 0 where the battery must not discharge, otherwise 1.
@@ -59,7 +63,7 @@ If you have an electric car, add the object `ev`. See [the documentation](wattpl
 | `sensor.wattplan_battery_power` | Planned battery power now, in W |
 | `sensor.wattplan_grid_power` | Planned grid power now, in W. Positive when you buy |
 | `sensor.wattplan_soc` | Planned battery level at the end of this quarter-hour, in % |
-| `sensor.wattplan_cost` | Cost of the whole plan, in SEK |
+| `sensor.wattplan_cost` | Cost of the whole plan, in your currency |
 | `sensor.wattplan_ev_power` | Planned car power now, in W |
 | `sensor.wattplan_status` | `optimal` when all is well |
 

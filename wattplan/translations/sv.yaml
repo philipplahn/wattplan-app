@@ -15,7 +15,7 @@ configuration:
     name: "Högsta batterinivå"
     description: "Från 0 till 1, där 1 är fullt."
   wear_cost_per_kwh:
-    name: "Batterislitage (kr per kWh)"
+    name: "Batterislitage (i din valuta per kWh)"
     description: "Kostnad för varje urladdad kWh."
   max_import_w:
     name: "Högsta import (W)"
@@ -28,10 +28,10 @@ configuration:
     description: "Högsta effekt genom växelriktaren, åt båda hållen."
   reserve_shortfall_cost:
     name: "Kostnad under reserven"
-    description: "Kronor per saknad kWh och timme när planen börjar under lägsta nivån. Högre fyller på tidigare."
+    description: "I din valuta per saknad kWh och timme när planen börjar under lägsta nivån. Högre fyller på tidigare."
   power_change_cost:
     name: "Kostnad för att ändra effekt"
-    description: "Kronor per kW ändring mellan två kvartar. Högre ger färre byten mellan drift och vila. 0 stänger av."
+    description: "I din valuta per kW ändring mellan två kvartar. Högre ger färre byten mellan drift och vila. 0 stänger av."
   min_battery_power_w:
     name: "Lägsta batterieffekt (W)"
     description: "Batteriet vilar eller går med minst den här effekten. Sänks av sig själv vid litet solöverskott, liten förbrukning eller låg effektgräns. 0 stänger av."
@@ -43,12 +43,12 @@ configuration:
     description: "Bilen kan inte ladda med mindre. 4140 är 6 A på tre faser. Får inte vara högre än högsta laddeffekten."
   ev_keep_charging_margin:
     name: "Marginal för att fortsätta ladda bilen"
-    description: "Kronor per kWh. En bil som redan laddar fortsätter om det kostar högst så här mycket mer nu än senare. 0 stänger av."
+    description: "I din valuta per kWh. En bil som redan laddar fortsätter om det kostar högst så här mycket mer nu än senare. 0 stänger av."
   mip_gap:
     name: "Lösarens marginal (relativ)"
     description: "Hur långt från den bästa planen lösaren får stanna, som andel av kostnaden."
-  mip_gap_abs_sek:
-    name: "Lösarens marginal (kr)"
+  mip_gap_abs:
+    name: "Lösarens marginal (i din valuta)"
     description: "Hur långt från den bästa planen lösaren får stanna."
   solver_timeout_s:
     name: "Lösarens tidsgräns (s)"
@@ -56,6 +56,9 @@ configuration:
   timezone:
     name: "Tidszon"
     description: "För tiderna i planen och loggen, till exempel Europe/Stockholm."
+  currency:
+    name: "Valuta"
+    description: "Tre stora bokstäver, till exempel EUR. Enheten för kostnadssensorn. Inget räknas om."
   mqtt_host:
     name: "MQTT-värd"
     description: "Lämna tomt för att använda Mosquitto-appen. Används bara när Home Assistant inte har någon egen broker."

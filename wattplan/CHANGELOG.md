@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.5.1
+
+- WattPlan works with any currency, as long as every price uses the same one. The new option `currency` sets the unit of `sensor.wattplan_cost`, SEK by default. Nothing is converted, and plans and costs are the same as before.
+- With another currency than SEK, also change `wear_cost_per_kwh`, `ev_keep_charging_margin` and `reserve_shortfall_cost`. With EUR, set them to about a tenth. See the Documentation tab.
+- The option `mip_gap_abs_sek` is now called `mip_gap_abs`, with the same default. If you have changed it, set it again: the old value is ignored.
+
 ## 0.5.0
 
 - The car's extra energy can wait past `ready_by`, for tomorrow's sun or cheap hours. Send `extra_ready_by` in `ev`, but only when the car stays connected until then.

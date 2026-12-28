@@ -1,5 +1,5 @@
 name: WattPlan
-version: "0.5.0"
+version: "0.5.1"
 slug: wattplan
 description: Plans the cheapest charging and discharging of a home battery. Never controls it.
 arch:
@@ -27,9 +27,10 @@ options:
   ev_min_power_w: 4140
   ev_keep_charging_margin: 0.05
   mip_gap: 0.0001
-  mip_gap_abs_sek: 0.001
+  mip_gap_abs: 0.001
   solver_timeout_s: 20
   timezone: Europe/Stockholm
+  currency: SEK
   mqtt_port: 1883
   mqtt_discovery_prefix: homeassistant
   name_battery_power: Battery power
@@ -56,9 +57,10 @@ schema:
   ev_min_power_w: float(0,1000000)
   ev_keep_charging_margin: float(0,)
   mip_gap: float(0,1)
-  mip_gap_abs_sek: float(0,)
+  mip_gap_abs: float(0,)
   solver_timeout_s: float(0,)
   timezone: str
+  currency: match(^[A-Z]{3}$)
   mqtt_host: str?
   mqtt_port: port
   mqtt_username: str?

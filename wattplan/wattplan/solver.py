@@ -182,7 +182,7 @@ class _Model:
     def _cheapest(self, deadline: float) -> _Solution | None:
         """Penalties inflate the total, so with them only the absolute gap is used."""
         relative_gap = 0 if self.has_penalty else self.cfg.mip_gap
-        return self._minimise(self.objective, deadline, relative_gap, self.cfg.mip_gap_abs_sek)
+        return self._minimise(self.objective, deadline, relative_gap, self.cfg.mip_gap_abs)
 
     def _minimise(
         self, objective, deadline: float, relative_gap: float, absolute_gap: float

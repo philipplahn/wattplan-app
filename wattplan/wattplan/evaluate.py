@@ -1,7 +1,7 @@
 """Price a battery schedule and list the limits it breaks.
 
 This is the only place that calculates costs. The solver uses it for its own plan too, so
-WattPlan and EMHASS are always priced by the same code.
+every schedule is priced by the same code, whoever made it.
 """
 
 from collections.abc import Sequence

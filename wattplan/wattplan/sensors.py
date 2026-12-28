@@ -38,7 +38,7 @@ def discovery(settings: SensorSettings, version: str) -> Message:
         },
         "cost": {
             "device_class": "monetary",
-            "unit_of_measurement": "SEK",
+            "unit_of_measurement": settings.currency,
             "suggested_display_precision": 2,
         },
         "ev_power": power | {"icon": "mdi:ev-station"},
