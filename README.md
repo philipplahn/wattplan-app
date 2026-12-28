@@ -65,7 +65,8 @@ If you have an electric car, add the object `ev`. See [the documentation](wattpl
 
 | `sensor.wattplan_battery_power` | Meaning |
 |---|---|
-| Positive | Discharge the battery |
+| Positive, and `grid_power` is 0 or positive | Cover the house from the battery. Use self-consumption, so that the battery follows the real load |
+| Positive, and `grid_power` is negative | Discharge at this power, and sell what the house does not use |
 | Negative | Charge the battery |
 | 0 | Rest |
 | `unavailable` | There is no current plan |
@@ -78,7 +79,7 @@ These are starting points. Test them while you watch.
 
 ### Battery
 
-Every inverter is different, so `script.my_inverter` is a placeholder for a script of your own. It gets a `mode` and a `power` in W. `automatic` means that the inverter decides for itself, as it does without WattPlan.
+Every inverter is different, so `script.my_inverter` is a placeholder for a script of your own. It gets a `mode`, which is one of `automatic`, `self_consumption`, `discharge`, `charge` or `rest`, and a `power` in W, which only matters for `charge` and `discharge`. `automatic` means that the inverter decides for itself, as it does without WattPlan. The delay is there because the sensors arrive one after another.
 
 ```yaml
 alias: Battery follows WattPlan
@@ -88,11 +89,14 @@ triggers:
     entity_id: sensor.wattplan_battery_power
     to: null
 actions:
+  - delay: "00:00:01"
   - action: script.my_inverter
     data:
       mode: >
         {% set power = states('sensor.wattplan_battery_power') %}
+        {% set grid = states('sensor.wattplan_grid_power') | float(0) %}
         {% if not is_number(power) %}automatic
+        {% elif power | float > 0 and grid >= -100 %}self_consumption
         {% elif power | float > 0 %}discharge
         {% elif power | float < 0 %}charge
         {% else %}rest{% endif %}
