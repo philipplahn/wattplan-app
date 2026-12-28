@@ -1,5 +1,5 @@
 name: WattPlan
-version: "0.2.0"
+version: "0.3.0"
 slug: wattplan
 description: Plans the cheapest charging and discharging of a home battery. Never controls it.
 arch:
@@ -21,7 +21,8 @@ options:
   max_export_w: 13000
   inverter_max_w: 13000
   reserve_shortfall_cost: 0.10
-  power_change_cost: 0.002
+  power_change_cost: 0
+  min_battery_power_w: 500
   mip_gap: 0.0001
   mip_gap_abs_sek: 0.001
   solver_timeout_s: 20
@@ -46,6 +47,7 @@ schema:
   inverter_max_w: float(0,1000000)
   reserve_shortfall_cost: float(0,)
   power_change_cost: float(0,)
+  min_battery_power_w: float(0,1000000)
   mip_gap: float(0,1)
   mip_gap_abs_sek: float(0,)
   solver_timeout_s: float(0,)

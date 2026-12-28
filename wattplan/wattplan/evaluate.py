@@ -89,7 +89,7 @@ def find_violations(request: PlanRequest, slots: list[Slot], settings: Settings)
         if power < -watt:  # a battery that started above soc_max may stay there, idle
             at_most("soc_max", slot, slot.soc, settings.soc_max, SOC_TOLERANCE)
     last = slots[-1]
-    if abs(last.soc - request.soc_final) > SOC_TOLERANCE:
+    if last.soc < request.soc_final - SOC_TOLERANCE:  # it is a minimum
         found.append(
             Violation(limit="soc_final", start=last.start, value=last.soc, bound=request.soc_final)
         )

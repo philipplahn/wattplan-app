@@ -31,7 +31,10 @@ configuration:
     description: "SEK per missing kWh per hour when the plan starts below the lowest level. Higher refills sooner."
   power_change_cost:
     name: "Cost of changing power"
-    description: "SEK per kW of change between two quarter-hours. Higher gives a steadier battery, 0 turns it off."
+    description: "SEK per kW of change between two quarter-hours. Higher gives fewer switches between running and resting. 0 turns it off."
+  min_battery_power_w:
+    name: "Lowest battery power (W)"
+    description: "The battery rests or runs at least at this power. Lowered by itself for a small solar surplus, a small load or a low power limit. 0 turns it off."
   mip_gap:
     name: "Solver gap (relative)"
     description: "How far from the best plan the solver may stop, as a share of the cost."

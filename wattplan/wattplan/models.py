@@ -98,9 +98,12 @@ class Settings(BaseModel):
     reserve_shortfall_cost: Annotated[float, Field(ge=0)] = 0.10
     solver_timeout_s: Annotated[float, Field(gt=0)] = 20
     timezone: str = "Europe/Stockholm"
-    # Tie-breaker for a steady battery: SEK per kW of change in battery power between two
-    # quarter-hours. 0 = off. Never part of total_cost.
-    power_change_cost: Annotated[float, Field(ge=0)] = 0.002
+    # Optional tie-breaker for fewer switches between running and resting: SEK per kW of change in
+    # battery power between two quarter-hours. 0 = off. Never part of total_cost.
+    power_change_cost: Annotated[float, Field(ge=0)] = 0
+    # The battery rests or runs at least at this power, because it cannot follow a very low one.
+    # 0 = off. The solver lowers it for a small solar surplus, a small load or a low limit.
+    min_battery_power_w: Watts = 500
 
     @field_validator("timezone")
     @classmethod
@@ -164,7 +167,7 @@ class PlanResult(BaseModel):
     savings: float | None = None  # against the baseline, corrected for the end level
     solve_ms: float = 0
     reserve_shortfall: float = 0  # largest gap below the reserve, 0-1
-    soc_final_shortfall: float = 0  # distance from soc_final at the end, 0-1
+    soc_final_shortfall: float = 0  # how far below soc_final it ends, 0-1
     schedule: list[Slot] = []
 
 

@@ -31,7 +31,10 @@ configuration:
     description: "Kronor per saknad kWh och timme när planen börjar under lägsta nivån. Högre fyller på tidigare."
   power_change_cost:
     name: "Kostnad för att ändra effekt"
-    description: "Kronor per kW ändring mellan två kvartar. Högre ger ett lugnare batteri, 0 stänger av."
+    description: "Kronor per kW ändring mellan två kvartar. Högre ger färre byten mellan drift och vila. 0 stänger av."
+  min_battery_power_w:
+    name: "Lägsta batterieffekt (W)"
+    description: "Batteriet vilar eller går med minst den här effekten. Sänks av sig själv vid litet solöverskott, liten förbrukning eller låg effektgräns. 0 stänger av."
   mip_gap:
     name: "Lösarens marginal (relativ)"
     description: "Hur långt från den bästa planen lösaren får stanna, som andel av kostnaden."
