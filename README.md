@@ -86,7 +86,9 @@ alias: Battery follows WattPlan
 mode: queued
 triggers:
   - trigger: state
-    entity_id: sensor.wattplan_battery_power
+    entity_id:
+      - sensor.wattplan_battery_power
+      - sensor.wattplan_grid_power
     to: null
 actions:
   - delay: "00:00:01"
