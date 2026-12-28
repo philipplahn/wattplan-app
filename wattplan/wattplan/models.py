@@ -50,6 +50,8 @@ class EvRequest(BaseModel):
     energy_extra_wh: EnergyWh = 0  # on top of it, only at extra_price_limit or below
     extra_price_limit: Price | None = Field(default=None, validate_default=True)
     ready_by: AwareDatetime | None = Field(default=None, validate_default=True)
+    extra_ready_by: AwareDatetime | None = None  # for the extra energy. Default: ready_by
+    power_adjustable: bool = False  # the caller can set the charge power, to follow the sun
     battery_may_supply: bool = False
 
     @field_validator("energy_needed_wh", "ready_by")
@@ -73,6 +75,14 @@ class EvRequest(BaseModel):
         extra = info.data.get("energy_extra_wh", 0)
         if value is None and info.data.get("mode") == "planned" and extra > 0:
             raise ValueError("extra_price_limit is needed when energy_extra_wh is above 0")
+        return value
+
+    @field_validator("extra_ready_by")
+    @classmethod
+    def _not_before_ready_by(cls, value: datetime | None, info: ValidationInfo) -> datetime | None:
+        ready_by = info.data.get("ready_by")  # missing if it was itself invalid
+        if value and ready_by and info.data.get("mode") == "planned" and value < ready_by:
+            raise ValueError("extra_ready_by must not be earlier than ready_by")
         return value
 
 
@@ -295,6 +305,7 @@ class Slot(BaseModel):
     soc: float  # level at the end of the quarter-hour
     cost: float
     ev_w: float | None = None  # the car, part of grid_w and cost. None without `ev`
+    ev_limit_w: float | None = None  # charge power to set. None: no limit from WattPlan, never 0
 
 
 class PlanResult(BaseModel):
@@ -309,6 +320,7 @@ class PlanResult(BaseModel):
     # The car. All None without `ev` in the request.
     ev_mode: EvMode | None = None
     ev_energy_wh: float | None = None  # to the car in this plan
+    ev_sun_wh: float | None = None  # the part of it that comes from solar surplus
     ev_cost: float | None = None  # what that energy costs
     ev_shortfall_wh: float | None = None  # missing at ready_by
     ev_waiting_wh: float | None = None  # waits for prices that are not published yet
@@ -332,6 +344,7 @@ class Evaluation(BaseModel):
     # The car. All None without `ev` in the request.
     ev_mode: EvMode | None = None
     ev_energy_wh: float | None = None  # to the car in this plan
+    ev_sun_wh: float | None = None  # the part of it that comes from solar surplus
     ev_cost: float | None = None  # what that energy costs
     ev_shortfall_wh: float | None = None  # missing at ready_by
     ev_waiting_wh: float | None = None  # waits for prices that are not published yet

@@ -29,9 +29,19 @@ class HouseWithCar(Protocol):
 @dataclass(frozen=True)
 class EvSchedule:
     ev_w: list[float]  # average power in each quarter-hour
+    limit_w: list[float | None]  # the power to run at, None when WattPlan sets no limit
     shortfall_wh: float = 0  # missing at ready_by
     waiting_wh: float = 0  # waits for prices that are not published yet
     skipped_wh: float = 0  # extra energy that was too expensive or did not fit
+
+
+@dataclass(frozen=True)
+class _Level:
+    """A step in the car's power in one quarter-hour, and what the energy in it costs."""
+
+    slot: int
+    up_to_w: float
+    price: float  # per kWh, without the margin
 
 
 def ev_schedule(request: HouseWithCar, settings: Settings) -> EvSchedule:
@@ -65,15 +75,20 @@ def _external(request: HouseWithCar, ev: EvRequest, settings: Settings) -> EvSch
     if ev.charging_now:
         for t in range(EXTERNAL_SLOTS):
             ev_w[t] = max(min(ev.power_now_w, _room(request, settings, t)), 0.0)
-    return EvSchedule(ev_w)
+    return EvSchedule(ev_w, limit_w=[None] * request.prediction_horizon)
+
+
+def _whole_slots(start: datetime, end: datetime) -> int:
+    """Quarter-hours that end at `end` or earlier. In UTC, to be right when the clocks change."""
+    return (end.astimezone(UTC) - start.astimezone(UTC)) // timedelta(minutes=SLOT_MINUTES)
 
 
 def _planned(request: HouseWithCar, ev: EvRequest, settings: Settings) -> EvSchedule:
     """First what is wanted at once, then the needed energy where it is cheapest, then the extra."""
     slots = request.prediction_horizon
-    # In UTC, so that it is right when the clocks change.
-    time_left = ev.ready_by.astimezone(UTC) - request.start.astimezone(UTC)
-    slots_to_deadline = time_left // timedelta(minutes=SLOT_MINUTES)
+    slots_to_deadline = _whole_slots(request.start, ev.ready_by)
+    # The car may stay connected after ready_by. Only the extra energy may use that time.
+    slots_to_extra = _whole_slots(request.start, ev.extra_ready_by or ev.ready_by)
 
     needed, extra, waiting = ev.energy_needed_wh, ev.energy_extra_wh, 0.0
     if slots_to_deadline > slots:  # past the last known price: only plan what cannot wait
@@ -84,36 +99,53 @@ def _planned(request: HouseWithCar, ev: EvRequest, settings: Settings) -> EvSche
 
     cap = [min(settings.ev_max_power_w, _room(request, settings, t)) for t in range(slots)]
     least = max(settings.ev_min_power_w, 1)
-    possible = [t for t in range(min(slots, slots_to_deadline)) if cap[t] >= least]
+    possible = [t for t in range(min(slots, slots_to_extra)) if cap[t] >= least]
 
-    def price(t: int) -> float:
-        """Per kWh. Solar surplus would otherwise be sold, so it costs the sell price."""
+    levels = []
+    for t in possible:
         surplus = request.pv_power_forecast[t] - request.load_power_forecast[t]
-        sun = min(max(surplus, 0), cap[t]) / cap[t]
-        return sun * request.prod_price_forecast[t] + (1 - sun) * request.load_cost_forecast[t]
+        sun = min(max(surplus, 0), cap[t])
+        buy, sell = request.load_cost_forecast[t], request.prod_price_forecast[t]
+        # Follow the sun, or go as low as the car can, before any more is bought.
+        low = cap[t]
+        if ev.power_adjustable and sun > 0 and sell < buy:
+            low = max(sun, settings.ev_min_power_w)
+        # Solar surplus would otherwise be sold, so it costs the sell price.
+        share = sun / low
+        levels.append(_Level(t, low, share * sell + (1 - share) * buy))
+        if low < cap[t]:
+            levels.append(_Level(t, cap[t], buy))
 
-    def order(t: int) -> tuple[float, int]:
+    def order(level: _Level) -> tuple[float, int, float]:
         """A car that already charges should not stop to save next to nothing."""
-        keep_going = t == 0 and ev.charging_now
-        return price(t) - (settings.ev_keep_charging_margin if keep_going else 0), t
+        keep_going = level.slot == 0 and ev.charging_now
+        margin = settings.ev_keep_charging_margin if keep_going else 0
+        return level.price - margin, level.slot, level.up_to_w
 
     ev_w = [0.0] * slots
 
-    def fill(candidates: Iterable[int], energy: float) -> float:
-        """Use the room left in these quarter-hours, in this order. Returns what did not fit."""
-        for t in candidates:
+    def fill(steps: Iterable[tuple[int, float]], energy: float) -> float:
+        """Raise each quarter-hour to a power, in this order. Returns what did not fit."""
+        for t, up_to_w in steps:
             if energy <= DONE_WH:
                 break
-            power = min(cap[t] - ev_w[t], energy / SLOT_HOURS)
+            power = min(max(up_to_w - ev_w[t], 0), energy / SLOT_HOURS)
             ev_w[t] += power
             energy -= power * SLOT_HOURS
         return energy if energy > DONE_WH else 0.0
 
-    cheapest = sorted(possible, key=order)
-    shortfall = fill(possible, ev.energy_now_wh)
-    shortfall += fill(cheapest, needed - ev.energy_now_wh)
+    levels.sort(key=order)
+    in_time = [(level.slot, level.up_to_w) for level in levels if level.slot < slots_to_deadline]
+    # At once means at full power, whatever the levels say.
+    shortfall = fill([(t, cap[t]) for t in possible if t < slots_to_deadline], ev.energy_now_wh)
+    shortfall += fill(in_time, needed - ev.energy_now_wh)
     # The limit is for the real price: the margin only changes the order.
     skipped = 0.0
     if extra:
-        skipped = fill([t for t in cheapest if price(t) <= ev.extra_price_limit], extra)
-    return EvSchedule(ev_w, shortfall_wh=shortfall, waiting_wh=waiting, skipped_wh=skipped)
+        cheap = [level for level in levels if level.price <= ev.extra_price_limit]
+        skipped = fill([(level.slot, level.up_to_w) for level in cheap], extra)
+
+    limit_w: list[float | None] = [None] * slots
+    if ev.power_adjustable:
+        limit_w = [max(power, settings.ev_min_power_w) if power > 0 else None for power in ev_w]
+    return EvSchedule(ev_w, limit_w, shortfall_wh=shortfall, waiting_wh=waiting, skipped_wh=skipped)

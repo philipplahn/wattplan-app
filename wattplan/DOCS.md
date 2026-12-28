@@ -46,6 +46,8 @@ A car that charges is expected to go on for this quarter-hour and the next three
 | `energy_extra_wh` | More on top of that, only when it is cheap enough. Default 0 |
 | `extra_price_limit` | Highest price per kWh for the extra energy. Needed when there is any |
 | `ready_by` | When the car must be ready, with a time zone offset |
+| `extra_ready_by` | When the extra energy must be done, if that is later than `ready_by`. Default: the same as `ready_by` |
+| `power_adjustable` | `true` when your automation can set the charge power. Default `false` |
 
 - Energies are in Wh, measured at the charger. WattPlan knows nothing about the car's battery level or target level, so work the energies out again for every request. When all are 0, the car is done.
 - Solar surplus costs what it could have been sold for.
@@ -53,6 +55,25 @@ A car that charges is expected to go on for this quarter-hour and the next three
 - If there is too little time, every possible quarter-hour is used and `ev_shortfall_wh` is what is missing. Extra energy that was too expensive or did not fit is `ev_skipped_wh`.
 
 In both modes, the home battery does not discharge while the car charges. Send `"battery_may_supply": true` to allow it.
+
+### Wait for tomorrow
+
+With `extra_ready_by`, the extra energy may wait past `ready_by`, for tomorrow's sun or cheap hours. The needed energy is still done by `ready_by`.
+
+**Send `extra_ready_by` only when you know that the car stays connected until then**, for example when it stays at home tomorrow. WattPlan does not guess. If the car leaves earlier, it leaves without the energy that was planned for later. Hours without a known price are not used.
+
+### Follow the sun
+
+With `"power_adjustable": true`, WattPlan may plan a lower charge power when that means less bought energy: as much as the solar surplus, but never below the option `ev_min_power_w`. When that is not enough before `ready_by`, it uses more power. `energy_now_wh` is always charged at full power.
+
+This is cheaper on average, but not every day. At a lower power the car charges for longer. Meanwhile the home battery gets less of the sun and does not discharge, and some days that costs more than the car saves.
+
+Each quarter-hour in the answer has two powers:
+
+- `ev_w` is the **average** power in the quarter-hour. It can be low because the car only needs a part of it.
+- `ev_limit_w` is the **charge power to set**. `null` means that WattPlan sets no limit, so charge at full power. It never means 0.
+
+`ev_sun_wh` is how much of the car's energy comes from solar surplus.
 
 ### An automation for the charger
 
@@ -65,6 +86,18 @@ In both modes, the home battery does not discharge while the car charges. Send `
 | `unavailable` or `unknown` | **WattPlan does not know** | **Let the car charge** |
 
 **The automation must let the car charge when the sensor is unavailable.** That happens when the last plan had no `ev`, when there has been no good plan for 40 minutes, and when WattPlan is stopped or has just started. Never treat it as 0, or the car may be empty in the morning. A template such as `states('sensor.wattplan_ev_power') | float(0)` makes exactly that mistake.
+
+If you send `power_adjustable`, the automation must also set the charge power. Use the attribute `limit_w`, not the state, which is an average:
+
+| `limit_w` | What to do |
+|---|---|
+| A number | Set this charge power, in W. Round down to what the charger can do |
+| `null` (`none` in a template) | WattPlan sets no limit: **go back to full power** |
+| Missing, because the sensor is `unavailable` or `unknown` | The same: **go back to full power**, and let the car charge |
+
+**Never keep the last limit.** Otherwise the next charge is slow, and nobody notices until the car is not ready. `limit_w` is `null` also when the state is 0. It changes at the quarter-hour, together with the state, and also when a new plan arrives. The state can stay the same when only `limit_w` changes, so let the automation react to both.
+
+The attribute `sun_wh` is the same as `ev_sun_wh`.
 
 **Only one system may control the charger at a time.** Before you use `planned` mode, turn off smart charging in the car, the charger and your supplier's app. If another system controls the charger, use `external`.
 

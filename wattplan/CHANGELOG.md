@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.5.0
+
+- The car's extra energy can wait past `ready_by`, for tomorrow's sun or cheap hours. Send `extra_ready_by` in `ev`, but only when the car stays connected until then.
+- The car can follow the sun. Send `power_adjustable` in `ev` when your automation can set the charge power. The power to set is `ev_limit_w` in the answer and the attribute `limit_w` of `sensor.wattplan_ev_power`. When it is `null`, or the sensor is unavailable, go back to full power.
+- New `ev_sun_wh` in the answer, and the attribute `sun_wh`: how much of the car's energy comes from solar surplus.
+- The attributes of a sensor are now sent before its state, so that an automation never reads old ones when the state changes.
+- Without the two new fields, plans and costs are the same as before. See the Documentation tab.
+
+### Fixed
+
+- The plan failed, with status `error`, when solar and load were almost but not exactly equal in a quarter-hour. The solver does not accept numbers that close to 0. The same could happen when the battery was a rounding error above `soc_max`, and with limits very close to 0.
+
 ## 0.4.0
 
 - The car can be part of the plan. Send the new object `ev` to `/plan` and `/evaluate`, in one of two modes: `external`, when something else decides when the car charges, or `planned`, when WattPlan works it out. Without `ev`, plans and costs are the same as before. See the Documentation tab.

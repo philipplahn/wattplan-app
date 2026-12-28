@@ -51,12 +51,16 @@ def price_schedule(
     return slots
 
 
+def car_sun(house: HouseWithCar, ev_w: Sequence[float]) -> list[float]:
+    """The part of the car's power that comes from solar surplus, in each quarter-hour."""
+    forecast = zip(house.pv_power_forecast, house.load_power_forecast, ev_w, strict=True)
+    return [min(max(pv - load, 0), power) for pv, load, power in forecast]
+
+
 def car_cost(house: HouseWithCar, ev_w: Sequence[float]) -> float:
     """What the car's energy costs. Solar surplus would otherwise be sold, so it costs that."""
     cost = 0.0
-    for t, power in enumerate(ev_w):
-        surplus = house.pv_power_forecast[t] - house.load_power_forecast[t]
-        sun = min(max(surplus, 0), power)
+    for t, (power, sun) in enumerate(zip(ev_w, car_sun(house, ev_w), strict=True)):
         value = sun * house.prod_price_forecast[t] + (power - sun) * house.load_cost_forecast[t]
         cost += value * SLOT_HOURS / 1000
     return cost
@@ -86,6 +90,7 @@ def ev_figures(house: PlanRequest, car: EvSchedule | None) -> dict:
     return {
         "ev_mode": house.ev.mode,
         "ev_energy_wh": sum(car.ev_w) * SLOT_HOURS,
+        "ev_sun_wh": sum(car_sun(house, car.ev_w)) * SLOT_HOURS,
         "ev_cost": car_cost(house, car.ev_w),
         "ev_shortfall_wh": car.shortfall_wh,
         "ev_waiting_wh": car.waiting_wh,
@@ -97,7 +102,8 @@ def show_car(slots: list[Slot], car: EvSchedule | None) -> list[Slot]:
     if car is None:
         return slots
     return [
-        slot.model_copy(update={"ev_w": power}) for slot, power in zip(slots, car.ev_w, strict=True)
+        slot.model_copy(update={"ev_w": power, "ev_limit_w": limit})
+        for slot, power, limit in zip(slots, car.ev_w, car.limit_w, strict=True)
     ]
 
 

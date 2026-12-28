@@ -17,6 +17,8 @@ NOISE_KW = 1e-5  # powers below this are solver rounding
 EXACT_MISS_KWH = 1e-6  # gap when looking for the closest possible final level
 MISS_SLACK_KWH = 1e-5  # room left when the closest possible final level is locked in
 REPORTED_SOC = 1e-5  # shortfalls below this are rounding
+# In kW and kWh. Smaller numbers are rounding, and HiGHS refuses the smallest ones in a constraint.
+SMALLEST = 1e-6
 
 
 @dataclass(frozen=True)
@@ -30,18 +32,28 @@ class _TimeoutError(Exception):
     """Time ran out before any valid plan was found."""
 
 
-def _least_powers(req: PlanRequest, min_power_w: float, t: int) -> tuple[float, float]:
-    """The least charge and discharge power in one quarter-hour, in kW, for a battery that runs.
+def _no_rounding(value: float) -> float:
+    """The value, or 0 when it is only rounding."""
+    return 0.0 if abs(value) < SMALLEST else value
 
-    It never forces the battery to buy when the sun gives a little, nor to sell when the house
-    needs a little.
+
+def _room(value: float) -> float:
+    """An upper limit that follows from other limits. Rounded up, so that it never adds one."""
+    return max(value, SMALLEST) if value > 0 else 0.0
+
+
+def _least_powers(
+    need: float, least: float, charge_max: float, discharge_max: float
+) -> tuple[float, float]:
+    """The least charge and discharge power in one quarter-hour, for a battery that runs.
+
+    `need` is load - pv. The battery is never forced to buy when the sun gives a little, nor to
+    sell when the house needs a little.
     """
-    need = (req.load_power_forecast[t] - req.pv_power_forecast[t]) / 1000
-    least = min_power_w / 1000
-    charge = min(least, req.battery_charge_power_max / 1000)
+    charge = min(least, charge_max)
     if need < 0:
         charge = min(charge, -need)
-    return charge, min(least, max(need, 0))
+    return charge, min(least, discharge_max, max(need, 0))
 
 
 class _Model:
@@ -55,23 +67,27 @@ class _Model:
         h.setOptionValue("output_flag", False)
         slots = range(req.prediction_horizon)
         capacity = cfg.battery_capacity_wh / 1000
-        charge_max = req.battery_charge_power_max / 1000
+        charge_max = _no_rounding(req.battery_charge_power_max / 1000)
+        least_power = _no_rounding(min_power_w / 1000)
         max_import, max_export = cfg.max_import_w / 1000, cfg.max_export_w / 1000
         inverter = cfg.inverter_max_w / 1000
         level_max = cfg.soc_max * capacity
         # A battery that starts above soc_max may stay there, but not charge.
-        level_top = max(level_max, req.soc_init * capacity)
+        above_max = _no_rounding(max(req.soc_init * capacity - level_max, 0))
+        level_top = level_max + above_max
 
         self.charge, self.discharge = [], []
         real_cost, penalty = [], []
-        previous = req.soc_init * capacity
+        previous = min(req.soc_init * capacity, level_top)
         for t in slots:
-            load, pv = req.load_power_forecast[t] / 1000, req.pv_power_forecast[t] / 1000
-            reserve = req.reserve[t] * capacity
+            pv = req.pv_power_forecast[t] / 1000
+            # A car that follows the sun makes load and solar equal, except for rounding.
+            need = _no_rounding(req.load_power_forecast[t] / 1000 - pv)
+            reserve = _no_rounding(req.reserve[t] * capacity)
             available = req.battery_discharge_availability[t]
-            discharge_max = cfg.max_discharge_house_w / 1000 * available
-            import_max = min(max_import, max(load - pv + charge_max, 0))
-            export_max = min(max_export, max(pv - load + discharge_max, 0))
+            discharge_max = _no_rounding(cfg.max_discharge_house_w / 1000 * available)
+            import_max = _room(min(max_import, need + charge_max))
+            export_max = _room(min(max_export, discharge_max - need))
 
             charge = h.addVariable(0, charge_max)
             discharge = h.addVariable(0, discharge_max)
@@ -79,8 +95,9 @@ class _Model:
             exported = h.addVariable(0, export_max)
             level = h.addVariable(0, level_top)
             charging = h.addBinary()
-            least_charge, least_discharge = _least_powers(req, min_power_w, t)
-            least_discharge = min(least_discharge, discharge_max)
+            least_charge, least_discharge = _least_powers(
+                need, least_power, charge_max, discharge_max
+            )
             if least_charge or least_discharge:
                 discharging = h.addBinary()  # so that resting is a choice of its own
                 h.addConstr(charging + discharging <= 1)
@@ -97,7 +114,7 @@ class _Model:
                 may_import = h.addBinary()
                 h.addConstr(imported <= import_max * may_import)
                 h.addConstr(exported <= export_max * (1 - may_import))
-            h.addConstr(imported - exported - charge + discharge == load - pv)
+            h.addConstr(imported - exported - charge + discharge == need)
             h.addConstr(
                 level
                 == previous
@@ -108,7 +125,7 @@ class _Model:
             h.addConstr(discharge - charge >= -inverter - pv)
             # Discharging must never end below the reserve, nor charging above soc_max.
             h.addConstr(level >= reserve * discharging)
-            h.addConstr(level <= level_top - (level_top - level_max) * charging)
+            h.addConstr(level <= level_top - above_max * charging)
             if soft_reserve:
                 missing = h.addVariable(0, reserve)
                 h.addConstr(level + missing >= reserve)

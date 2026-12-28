@@ -129,8 +129,9 @@ class SensorBoard:
                 found.append((f"wattplan/{key}/state", ""))
                 found.append((f"wattplan/{key}/attributes", "{}"))
             else:
-                found.append((f"wattplan/{key}/state", str(state)))
+                # Attributes first: an automation that starts when the state changes may read them.
                 found.append((f"wattplan/{key}/attributes", compact(attributes)))
+                found.append((f"wattplan/{key}/state", str(state)))
                 found.append((f"wattplan/{key}/availability", ONLINE))
 
         columns = {
@@ -158,9 +159,12 @@ class SensorBoard:
             add("ev_power", None, None)
         else:
             rows = [{"start": s.start.isoformat(), "value": round(s.ev_w)} for s in plan.schedule]
+            limit = plan.schedule[index].ev_limit_w
             car = {
                 "mode": plan.ev_mode,
+                "limit_w": None if limit is None else round(limit),  # never 0, which means wait
                 "energy_wh": round(plan.ev_energy_wh),
+                "sun_wh": round(plan.ev_sun_wh),
                 "shortfall_wh": round(plan.ev_shortfall_wh),
                 "waiting_wh": round(plan.ev_waiting_wh),
                 "skipped_wh": round(plan.ev_skipped_wh),
