@@ -4,6 +4,12 @@ WattPlan is an app for Home Assistant. It calculates the cheapest charge and dis
 
 **WattPlan never controls anything.** It publishes a plan as sensors, and your own automations decide what to do with it.
 
+## A hobby project
+
+WattPlan is a hobby project, free for anyone to use, change and share under the MIT licence. It comes with no warranty and no promise of support or updates, and the repository may be removed at any time. If you depend on it, keep your own copy.
+
+WattPlan only suggests a plan and never controls anything. What you do with the plan, and how your battery or charger is controlled, is your own responsibility.
+
 ## Install
 
 You need Home Assistant OS on an amd64 machine, and an MQTT broker such as the Mosquitto app for the sensors.

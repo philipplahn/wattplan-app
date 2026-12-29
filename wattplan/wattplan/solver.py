@@ -9,9 +9,9 @@ from itertools import product
 
 import highspy
 
-from wattplan.ev import add_car
-from wattplan.evaluate import baseline_cost, ev_figures, price_schedule, savings, show_car
-from wattplan.models import SLOT_HOURS, PlanRequest, PlanResult, Settings
+from .ev import add_car
+from .evaluate import baseline_cost, ev_figures, price_schedule, savings, show_car
+from .models import SLOT_HOURS, PlanRequest, PlanResult, Settings
 
 NOISE_KW = 1e-5  # powers below this are solver rounding
 EXACT_MISS_KWH = 1e-6  # gap when looking for the closest possible final level

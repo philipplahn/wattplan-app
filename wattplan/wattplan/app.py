@@ -5,59 +5,34 @@ import logging
 from collections.abc import AsyncIterator, Callable
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import asynccontextmanager
-from datetime import UTC, datetime, timedelta
-from typing import Annotated
+from datetime import datetime
 from zoneinfo import ZoneInfo
 
 import highspy
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
-from pydantic import AwareDatetime, BaseModel, Field, ValidationInfo, field_validator
+from pydantic import BaseModel
 
 from wattplan import __version__
 from wattplan.evaluate import compare_session, evaluate
 from wattplan.models import (
-    SLOT_MINUTES,
     Broker,
+    EvaluateBody,
     Evaluation,
     EvComparison,
     EvSession,
-    PlanRequest,
+    PlanBody,
     PlanResult,
     SensorSettings,
     Settings,
+    explain_errors,
+    utc_now,
 )
 from wattplan.mqtt import MqttPublisher
 from wattplan.solver import plan
 
 log = logging.getLogger("uvicorn.error")  # the server's own log, so messages show up there
-
-
-def utc_now() -> datetime:
-    return datetime.now(UTC)
-
-
-def current_quarter_hour() -> datetime:
-    now = utc_now()
-    return now - timedelta(
-        minutes=now.minute % SLOT_MINUTES, seconds=now.second, microseconds=now.microsecond
-    )
-
-
-class PlanBody(PlanRequest):
-    """A plan request where `start` may be left out."""
-
-    start: AwareDatetime = Field(default_factory=current_quarter_hour)
-
-
-class EvaluateBody(PlanBody):
-    battery_w: list[Annotated[float, Field(ge=-1_000_000, le=1_000_000)]]
-
-    @field_validator("battery_w")
-    @classmethod
-    def _one_power_per_slot(cls, value: list[float], info: ValidationInfo) -> list[float]:
-        return cls._one_item_per_slot(value, info)
 
 
 class LastPlan(BaseModel):
@@ -102,12 +77,8 @@ def create_app(
     @app.exception_handler(RequestValidationError)
     async def invalid_input(request: Request, err: RequestValidationError) -> JSONResponse:
         # FastAPI's own handler echoes the input, which fails when that input is NaN.
-        errors = []
-        for item in err.errors():
-            field = ".".join(str(part) for part in item["loc"][1:]) or "body"
-            errors.append({"field": field, "message": item["msg"]})
-        more = f" (and {len(errors) - 1} more)" if len(errors) > 1 else ""
-        message = f"{errors[0]['field']}: {errors[0]['message']}{more}"
+        # It also puts "body" first in every location.
+        message, errors = explain_errors((item["loc"][1:], item["msg"]) for item in err.errors())
         log.warning("Rejected %s. %s", request.url.path, message)
         return JSONResponse({"message": message, "errors": errors}, status_code=422)
 

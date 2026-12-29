@@ -18,17 +18,17 @@ configuration:
     name: "Batterislitage (i din valuta per kWh)"
     description: "Kostnad för varje urladdad kWh."
   max_import_w:
-    name: "Högsta import (W)"
+    name: "Högsta effekt från elnätet (W)"
     description: "Det mesta huset får ta från elnätet."
   max_export_w:
-    name: "Högsta export (W)"
+    name: "Högsta effekt till elnätet (W)"
     description: "Det mesta huset får skicka till elnätet."
   inverter_max_w:
     name: "Växelriktarens gräns (W)"
     description: "Högsta effekt genom växelriktaren, åt båda hållen."
   reserve_shortfall_cost:
     name: "Kostnad under reserven"
-    description: "I din valuta per saknad kWh och timme när planen börjar under lägsta nivån. Högre fyller på tidigare."
+    description: "I din valuta per saknad kWh och timme när planen börjar under lägsta nivån. Ett högre värde gör att batteriet fylls på tidigare."
   power_change_cost:
     name: "Kostnad för att ändra effekt"
     description: "I din valuta per kW ändring mellan två kvartar. Högre ger färre byten mellan drift och vila. 0 stänger av."

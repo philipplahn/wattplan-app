@@ -11,8 +11,9 @@ from datetime import datetime
 
 import paho.mqtt.client as paho
 
+from wattplan.messages import OFFLINE, ONLINE, SERVICE_TOPIC, discovery, messages
 from wattplan.models import Broker, PlanResult, SensorSettings
-from wattplan.sensors import OFFLINE, ONLINE, SERVICE_TOPIC, SensorBoard, discovery
+from wattplan.sensors import SensorBoard
 
 log = logging.getLogger("uvicorn.error")
 
@@ -147,7 +148,7 @@ class MqttPublisher:
     def _publish_changes(self) -> None:
         if not self._connected:
             return
-        for topic, payload in self._board.messages(self._clock()):
+        for topic, payload in messages(self._board, self._clock()):
             if self._sent.get(topic) != payload:
                 self._client.publish(topic, payload, retain=True)
                 self._sent[topic] = payload

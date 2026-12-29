@@ -8,7 +8,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Protocol
 
-from wattplan.models import SLOT_HOURS, SLOT_MINUTES, EvRequest, PlanRequest, Settings
+from .models import SLOT_HOURS, SLOT_MINUTES, EvRequest, PlanRequest, Settings
 
 EXTERNAL_SLOTS = 4  # a car that something else controls is expected to go on for this long
 DONE_WH = 1e-6  # less than this left is rounding, and must not use another quarter-hour

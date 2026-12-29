@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.6.0
+
+- No change in plans, answers or sensors. The solver is now shared with an integration for Home Assistant, which is published on its own.
+- Clearer names and descriptions of some options.
+- WattPlan now has a licence: MIT.
+
 ## 0.5.1
 
 - WattPlan works with any currency, as long as every price uses the same one. The new option `currency` sets the unit of `sensor.wattplan_cost`, SEK by default. Nothing is converted, and plans and costs are the same as before.

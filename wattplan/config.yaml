@@ -1,5 +1,5 @@
 name: WattPlan
-version: "0.5.1"
+version: "0.6.0"
 slug: wattplan
 description: Plans the cheapest charging and discharging of a home battery. Never controls it.
 arch:

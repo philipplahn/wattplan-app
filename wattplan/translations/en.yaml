@@ -18,17 +18,17 @@ configuration:
     name: "Battery wear (in your currency per kWh)"
     description: "Cost for each discharged kWh."
   max_import_w:
-    name: "Highest import (W)"
+    name: "Highest power from the grid (W)"
     description: "The most the house may take from the grid."
   max_export_w:
-    name: "Highest export (W)"
+    name: "Highest power to the grid (W)"
     description: "The most the house may send to the grid."
   inverter_max_w:
     name: "Inverter limit (W)"
     description: "Highest power through the inverter, in both directions."
   reserve_shortfall_cost:
     name: "Cost below the reserve"
-    description: "In your currency per missing kWh per hour when the plan starts below the lowest level. Higher refills sooner."
+    description: "In your currency per missing kWh per hour when the plan starts below the lowest level. A higher value refills the battery sooner."
   power_change_cost:
     name: "Cost of changing power"
     description: "In your currency per kW of change between two quarter-hours. Higher gives fewer switches between running and resting. 0 turns it off."

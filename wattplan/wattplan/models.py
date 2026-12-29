@@ -1,5 +1,6 @@
 """Request, settings and result types. All validation of input lives here."""
 
+from collections.abc import Iterable
 from datetime import UTC, datetime, timedelta
 from typing import Annotated, Literal
 from zoneinfo import ZoneInfo
@@ -145,6 +146,42 @@ class PlanRequest(BaseModel):
         if self.soc_min_forecast is not None:
             return self.soc_min_forecast
         return [self.battery_minimum_state_of_charge] * self.prediction_horizon
+
+
+def utc_now() -> datetime:
+    return datetime.now(UTC)
+
+
+def current_quarter_hour() -> datetime:
+    now = utc_now()
+    return now - timedelta(
+        minutes=now.minute % SLOT_MINUTES, seconds=now.second, microseconds=now.microsecond
+    )
+
+
+class PlanBody(PlanRequest):
+    """A plan request where `start` may be left out."""
+
+    start: AwareDatetime = Field(default_factory=current_quarter_hour)
+
+
+class EvaluateBody(PlanBody):
+    battery_w: list[Annotated[float, Field(ge=-1_000_000, le=1_000_000)]]
+
+    @field_validator("battery_w")
+    @classmethod
+    def _one_power_per_slot(cls, value: list[float], info: ValidationInfo) -> list[float]:
+        return cls._one_item_per_slot(value, info)
+
+
+def explain_errors(found: Iterable[tuple[tuple, str]]) -> tuple[str, list[dict[str, str]]]:
+    """One message for all validation errors, and each of them. Takes locations and texts."""
+    errors = [
+        {"field": ".".join(map(str, location)) or "body", "message": text}
+        for location, text in found
+    ]
+    more = f" (and {len(errors) - 1} more)" if len(errors) > 1 else ""
+    return f"{errors[0]['field']}: {errors[0]['message']}{more}", errors
 
 
 class EvSession(BaseModel):
@@ -328,6 +365,14 @@ class PlanResult(BaseModel):
     ev_waiting_wh: float | None = None  # waits for prices that are not published yet
     ev_skipped_wh: float | None = None  # extra energy that was too expensive or did not fit
     schedule: list[Slot] = []
+
+
+class SensorMemory(BaseModel):
+    """What the sensors must remember to show the same after a restart."""
+
+    plan: PlanResult | None = None
+    calculated_at: AwareDatetime | None = None
+    failure: str | None = None
 
 
 class Violation(BaseModel):

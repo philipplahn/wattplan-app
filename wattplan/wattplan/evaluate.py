@@ -9,8 +9,8 @@ from datetime import UTC, datetime, timedelta
 from math import isfinite
 from zoneinfo import ZoneInfo
 
-from wattplan.ev import EvSchedule, HouseWithCar, add_car, ev_schedule
-from wattplan.models import (
+from .ev import EvSchedule, HouseWithCar, add_car, ev_schedule
+from .models import (
     SLOT_HOURS,
     SLOT_MINUTES,
     Evaluation,
